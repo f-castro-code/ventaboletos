@@ -1,0 +1,13 @@
+# Carpetas de librerías
+node_modules/
+
+# Sesiones y caché de WhatsApp (Seguridad)
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Entorno
+.env
+
+# Archivos temporales de sistema
+.DS_Store
+Thumbs.db

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administración | FMS</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Registro de Entradas</h1>
+            <p>Freestyle Master Series (FMS)</p>
+        </div>
+
+        <form id="ticketForm">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="nombre">Nombre Completo</label>
+                    <input type="text" id="nombre" name="nombre" placeholder="Ej. Juan Pérez" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="telefono">Teléfono</label>
+                    <input type="tel" id="telefono" name="telefono" placeholder="Ej. 70000000" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="email">Correo Electrónico <span class="optional">(Opcional si hay SMS)</span></label>
+                <input type="email" id="email" name="email" placeholder="juan@ejemplo.com">
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="tipo">Tipo de Entrada</label>
+                    <select id="tipo" name="tipo" required>
+                        <option value="" disabled selected data-precio="0">Seleccione una opción</option>
+                        <option value="General" data-precio="100">General - Bs. 100</option>
+                        <option value="Preferencial" data-precio="150">Preferencial / Platea - Bs. 150</option>
+                        <option value="VIP" data-precio="250">VIP - Bs. 250</option>
+                        <option value="VIP_MG" data-precio="400">VIP Meet & Greet - Bs. 400</option>
+                    </select>
+                    <div id="descripcionTipo" class="ticket-description hidden"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="cantidad">Cantidad de Boletos</label>
+                    <input type="number" id="cantidad" name="cantidad" min="1" value="1" required>
+                </div>
+            </div>
+
+            <div class="total-box">
+                <span>Total a Pagar:</span>
+                <span id="totalDisplay">Bs. 0.00</span>
+                <input type="hidden" id="totalPagar" name="totalPagar" value="0">
+            </div>
+
+            <div class="form-group">
+                <label for="metodoPago">Método de Pago</label>
+                <select id="metodoPago" name="metodoPago" required>
+                    <option value="" disabled selected>Seleccione el método</option>
+                    <option value="Fisico">Físico (Efectivo)</option>
+                    <option value="QR">Transferencia QR</option>
+                </select>
+            </div>
+
+            <div class="form-group hidden qr-container" id="qrDisplayGroup">
+                <label>Código QR para Depósito</label>
+                <div class="qr-box">
+                    <img src="qrs/qr-pago.jpg" alt="Código QR de Pago" id="imagenQR">
+                    <p>Por favor, transfiere <strong id="qrMonto">Bs. 0.00</strong> a esta cuenta.</p>
+                    
+                    <div class="qr-actions">
+                        <label for="cambiarQRInput" class="btn-cambiar-qr">
+                            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="vertical-align: middle; margin-right: 5px;">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/>
+                            </svg>
+                            Actualizar Imagen QR
+                        </label>
+                        <input type="file" id="cambiarQRInput" accept="image/*" style="display: none;">
+                    </div>
+
+                </div>
+            </div>
+
+            <div class="form-group hidden" id="comprobanteGroup">
+                <label for="comprobante">Subir Captura de Pago</label>
+                <input type="file" id="comprobante" name="comprobante" accept="image/*">
+            </div>
+
+            <button type="submit" id="submitBtn">Registrar Venta</button>
+        </form>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        const formulario = document.getElementById('ticketForm');
+        const metodoPagoSelect = document.getElementById('metodoPago');
+        const comprobanteGroup = document.getElementById('comprobanteGroup');
+        const qrDisplayGroup = document.getElementById('qrDisplayGroup');
+        
+        const tipoSelect = document.getElementById('tipo');
+        const cantidadInput = document.getElementById('cantidad');
+        const descripcionDiv = document.getElementById('descripcionTipo');
+        const totalDisplay = document.getElementById('totalDisplay');
+        const totalInput = document.getElementById('totalPagar');
+        const qrMonto = document.getElementById('qrMonto');
+        
+        // Elementos para el cambio de QR
+        const cambiarQRInput = document.getElementById('cambiarQRInput');
+        const imagenQR = document.getElementById('imagenQR');
+
+        // 1. CARGAR QR GUARDADO (Si existe en la memoria del navegador)
+        const qrGuardado = localStorage.getItem('qrFMS');
+        if (qrGuardado) {
+            imagenQR.src = qrGuardado;
+        }
+
+        // 2. ACTUALIZAR Y GUARDAR NUEVO QR
+        cambiarQRInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imgData = event.target.result;
+                    imagenQR.src = imgData; // Actualiza la imagen en pantalla
+                    localStorage.setItem('qrFMS', imgData); // La guarda en el navegador
+                    
+                    // Notificación tipo "Toast" para no estorbar
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'QR Actualizado',
+                        toast: true,
+                        position: 'top-end',
+                        showConfirmButton: false,
+                        timer: 3000
+                    });
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        const descripciones = {
+            "General": "Entrada básica en gradas o pista posterior. La opción más accesible.",
+            "Preferencial": "Ubicación intermedia con mejor visibilidad del escenario.",
+            "VIP": "Zona exclusiva cerca de la tarima con ingreso prioritario.",
+            "VIP_MG": "Zona premium, ingreso prioritario y convivencia directa con los artistas."
+        };
+
+        function actualizarDetallesEntrada() {
+            const opcionSeleccionada = tipoSelect.options[tipoSelect.selectedIndex];
+            const precio = parseFloat(opcionSeleccionada.getAttribute('data-precio')) || 0;
+            const cantidad = parseInt(cantidadInput.value) || 1;
+            const total = precio * cantidad;
+
+            const totalFormateado = `Bs. ${total.toFixed(2)}`;
+            totalDisplay.textContent = totalFormateado;
+            totalInput.value = total;
+            qrMonto.textContent = totalFormateado;
+
+            const valorSelect = tipoSelect.value;
+            if (valorSelect && descripciones[valorSelect]) {
+                descripcionDiv.textContent = descripciones[valorSelect];
+                descripcionDiv.classList.remove('hidden');
+            } else {
+                descripcionDiv.classList.add('hidden');
+            }
+        }
+
+        tipoSelect.addEventListener('change', actualizarDetallesEntrada);
+        cantidadInput.addEventListener('input', actualizarDetallesEntrada);
+
+        metodoPagoSelect.addEventListener('change', (e) => {
+            if (e.target.value === 'QR') {
+                qrDisplayGroup.classList.remove('hidden');
+                comprobanteGroup.classList.remove('hidden');
+                document.getElementById('comprobante').required = true;
+            } else {
+                qrDisplayGroup.classList.add('hidden');
+                comprobanteGroup.classList.add('hidden');
+                document.getElementById('comprobante').required = false;
+            }
+        });
+
+        formulario.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            Swal.fire({
+                title: 'Procesando Venta...',
+                text: 'Generando factura PDF y enviando mensajes. Por favor espera.',
+                icon: 'info',
+                allowOutsideClick: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+
+            try {
+                const formData = new FormData(formulario);
+
+                const response = await fetch('http://localhost:3000/api/tickets', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error('Error en el servidor al registrar');
+                }
+
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Venta Exitosa!',
+                    text: 'La factura ha sido enviada correctamente.',
+                    showCancelButton: true,
+                    confirmButtonColor: '#0f172a', 
+                    cancelButtonColor: '#64748b', 
+                    confirmButtonText: '<i class="fas fa-plus"></i> Registrar otra venta',
+                    cancelButtonText: 'Terminar',
+                    reverseButtons: true 
+                }).then((result) => {
+                    formulario.reset();
+                    comprobanteGroup.classList.add('hidden');
+                    qrDisplayGroup.classList.add('hidden');
+                    totalDisplay.textContent = 'Bs. 0.00';
+                    totalInput.value = 0;
+                    descripcionDiv.classList.add('hidden');
+                });
+
+            } catch (error) {
+                console.error(error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error de Sistema',
+                    text: 'Hubo un problema al procesar la venta. Intenta nuevamente.',
+                    confirmButtonColor: '#dc2626'
+                });
+            }
+        });
+    </script>
+</body>
+</html>
